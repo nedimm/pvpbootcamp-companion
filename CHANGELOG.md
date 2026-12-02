@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- One link window at a time: clicking the icon while you link brings the open window to the front.
+
 ## 0.1.0
 
 The first release.

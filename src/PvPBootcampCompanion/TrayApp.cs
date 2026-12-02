@@ -26,6 +26,7 @@ public sealed class TrayApp : ApplicationContext
     private Version? told;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15_000 };
     private bool busy;
+    private LinkForm? linking; // the open link window: a second click brings it to the front instead of opening another
 
     public TrayApp(Settings settings)
     {
@@ -132,8 +133,21 @@ public sealed class TrayApp : ApplicationContext
 
     private void Link()
     {
+        // One link window at a time (0.1.1, your test 2026-12-02: a double-click on the icon while linking opened a second
+        // window, which said "The code ran out" ten minutes after the first one had linked the PC).
+        if (linking is { IsDisposed: false })
+        {
+            linking.WindowState = FormWindowState.Normal;
+            linking.Activate();
+            return;
+        }
+        if (settings.Linked) return;
         using var form = new LinkForm(api);
-        if (form.ShowDialog() == DialogResult.OK && form.Key is { } key)
+        linking = form;
+        DialogResult result;
+        try { result = form.ShowDialog(); }
+        finally { linking = null; }
+        if (result == DialogResult.OK && form.Key is { } key)
         {
             settings.Key = key;
             settings.LinkedAs = Environment.MachineName;
