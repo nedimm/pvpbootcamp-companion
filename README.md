@@ -38,6 +38,12 @@ dotnet test
 dotnet run --project src/PvPBootcampCompanion -- --server http://localhost:5014
 ```
 
+The release file (one .exe, no .NET needed on the player's PC):
+
+```
+dotnet publish src/PvPBootcampCompanion -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
+```
+
 `--server` points the app at another server (for testing against a local copy of the site); it's remembered, and the link
 starts over.
 
