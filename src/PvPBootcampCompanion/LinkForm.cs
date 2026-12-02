@@ -9,14 +9,16 @@ namespace PvPBootcampCompanion;
 public sealed class LinkForm : Form
 {
     private readonly ApiClient api;
-    private readonly Label codeLabel = new() { AutoSize = false, Height = 64, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 28, FontStyle.Bold) };
-    private readonly Label info = new() { AutoSize = false, Height = 70, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter };
-    private readonly Button openButton = new() { Text = "Open pvpbootcamp.com/link", Height = 36, Dock = DockStyle.Top };
-    private readonly Button againButton = new() { Text = "Start again", Height = 32, Dock = DockStyle.Top, Visible = false };
+    // Every part sizes itself to its text (2026-12-02: fixed pixel heights cut the code off on a scaled screen).
+    private readonly Label codeLabel = new() { AutoSize = true, Anchor = AnchorStyles.None, Font = new Font("Segoe UI", 26, FontStyle.Bold), Margin = new Padding(0, 4, 0, 8) };
+    private readonly Label info = new() { AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10), Margin = new Padding(0, 0, 0, 12) };
+    private readonly Button openButton = new() { Text = "Open pvpbootcamp.com/link", AutoSize = true, Anchor = AnchorStyles.None, Padding = new Padding(12, 4, 12, 4), Font = new Font("Segoe UI", 10) };
+    private readonly Button againButton = new() { Text = "Start again", AutoSize = true, Anchor = AnchorStyles.None, Padding = new Padding(12, 4, 12, 4), Font = new Font("Segoe UI", 10), Visible = false };
     private readonly System.Windows.Forms.Timer poll = new();
     private LinkStart? start;
     private DateTime expires;
     private bool polling;
+    private bool previewing;
 
     /// <summary>The key, once you confirmed the code.</summary>
     public string? Key { get; private set; }
@@ -26,25 +28,27 @@ public sealed class LinkForm : Form
         this.api = api;
         Text = "Link PvP Bootcamp Companion";
         Icon = TrayApp.AppIcon;
-        ClientSize = new Size(420, 250);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        Padding = new Padding(16);
-        var title = new Label
+        Padding = new Padding(20);
+        var title = new Label { Text = "Your code for pvpbootcamp.com/link:", AutoSize = true, Anchor = AnchorStyles.None, Font = new Font("Segoe UI", 11) };
+        info.MaximumSize = new Size(LogicalToDeviceUnits(380), 0); // wraps at about 380 px, scaled for the screen
+        var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Fill };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        foreach (var c in new Control[] { title, codeLabel, info, openButton, againButton })
         {
-            Text = "Your code for pvpbootcamp.com/link:", AutoSize = false, Height = 28, Dock = DockStyle.Top,
-            TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11),
-        };
-        Controls.Add(againButton);
-        Controls.Add(openButton);
-        Controls.Add(info);
-        Controls.Add(codeLabel);
-        Controls.Add(title);
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(c);
+        }
+        Controls.Add(layout);
         openButton.Click += (_, _) => { if (start is not null) OpenUrl(start.VerifyUrl); };
         againButton.Click += async (_, _) => await BeginAsync();
         poll.Tick += async (_, _) => await PollAsync();
-        Shown += async (_, _) => await BeginAsync();
+        Shown += async (_, _) => { if (!previewing) await BeginAsync(); };
         FormClosed += (_, _) => poll.Stop();
     }
 
@@ -113,6 +117,15 @@ public sealed class LinkForm : Form
         info.Text = "The code ran out (it works for 10 minutes). Start again for a new one.";
         openButton.Enabled = false;
         againButton.Visible = true;
+    }
+
+    /// <summary>For a look at the window in a test: the texts it shows while waiting, without asking the server.</summary>
+    internal void ShowForPreview(string code)
+    {
+        previewing = true;
+        codeLabel.Text = code;
+        info.Text = "Sign in on pvpbootcamp.com and enter this code there (the button opens the page with the code filled in). " +
+                    "This window closes by itself once you confirmed it.";
     }
 
     public static void OpenUrl(string url)
