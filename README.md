@@ -1,32 +1,27 @@
 # PvP Bootcamp Companion
 
-A small Windows app for **World of Warcraft: Forever** players who use [pvpbootcamp.com](https://pvpbootcamp.com) and the
-free PvP Bootcamp addon. It makes the site's **1% better** focus automatic:
+Your personal PvP coach for **World of Warcraft: Forever**, on your PC. A small free Windows app that works with
+[pvpbootcamp.com](https://pvpbootcamp.com) and the free PvP Bootcamp addon:
 
-1. After each battleground (or duel), it uploads the new part of your combat log to pvpbootcamp.com.
-2. pvpbootcamp.com finds your most frequent mistake and sets your goal: 1% better than your last 10 battles.
-3. The app writes that focus into the addon's folder (`Focus.lua`), together with the drill and combos the site picked
-   from your fights (`Synced.lua`). At the next battleground gates (after a `/reload`), the addon shows your focus, your
-   goal and how your last battle went.
-4. The addon counts what the combat log doesn't hold (presses that couldn't work); the app sends those counts back.
+1. The moment a battleground (or duel) ends, it brings the fight to pvpbootcamp.com.
+2. pvpbootcamp.com finds the mistake that cost you the most and sets your goal for the next battles.
+3. At the next battleground gates it's waiting in your addon: what to fix, what to do instead, and the drill and combos
+   picked from your fights. After the battle you see whether you beat your goal, and your streak.
 
-Nothing to copy or paste. The app sits next to the clock and does this by itself.
+Set up in a minute, then just play. The app sits next to the clock and does the rest; click its icon to see your status
+and your focus.
 
-## What it reads and sends
+## How it works
 
-- **Reads:** `Logs\WoWCombatLog*.txt` (only the part since its last upload) and the addon's saved file
-  `WTF\Account\...\SavedVariables\PvPBootcamp.lua` (only its battle counts and your level per class).
-- **Sends to pvpbootcamp.com:** those log parts (compressed) and the counts, with your key. The site reads each log part
-  and throws it away at once; it keeps short fight summaries for your account. Details: pvpbootcamp.com/privacy.
-- **Writes:** `Interface\AddOns\PvPBootcamp\Focus.lua` and `Synced.lua`, and its own settings in
-  `%APPDATA%\PvPBootcampCompanion`.
-- It never touches the game itself, reads no game memory and sends no keys or clicks to the game.
+- **After every battleground** it picks up the new part of your combat log (`Logs\WoWCombatLog*.txt`) and the addon's
+  battle counts, and sends them to pvpbootcamp.com.
+- **pvpbootcamp.com** turns them into your focus, your goal, your drills and your progress on your own page.
+- **Back in the addon** they wait for you at the next gates: `Interface\AddOns\PvPBootcamp\Focus.lua` and `Synced.lua`.
 
-## Linking (no password)
+## Linking
 
-Like signing in on a TV: the app shows a code, you open pvpbootcamp.com/link while signed in and confirm the code. The app
-gets its own key for your account, stored encrypted for your Windows user (DPAPI). Remove a PC any time under
-**Connected PCs** on your account page; its key stops working at once.
+Like signing in on a TV: the app shows a code, you confirm it on pvpbootcamp.com/link while signed in, done. The app gets
+its own key for your account, stored encrypted for your Windows user (DPAPI).
 
 ## Build
 
