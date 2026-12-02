@@ -27,6 +27,7 @@ public sealed class TrayApp : ApplicationContext
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15_000 };
     private bool busy;
     private LinkForm? linking; // the open link window: a second click brings it to the front instead of opening another
+    private StatusForm? statusForm; // the app's own window, opened by a click on the icon (0.1.2)
 
     public TrayApp(Settings settings)
     {
@@ -41,7 +42,8 @@ public sealed class TrayApp : ApplicationContext
             new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit()),
         ]);
         tray = new NotifyIcon { Icon = AppIcon, ContextMenuStrip = menu, Visible = true, Text = "PvP Bootcamp Companion" };
-        tray.DoubleClick += (_, _) => { if (!settings.Linked) Link(); else LinkForm.OpenUrl(settings.Server.TrimEnd('/') + "/account#companion"); };
+        // A click on the icon opens the app's own window (0.1.2; it used to open the account page on the site).
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
         linkItem.Click += (_, _) => Link();
         uploadItem.Click += async (_, _) => await TickAsync(force: true);
         pauseItem.CheckedChanged += (_, _) => { settings.Paused = pauseItem.Checked; settings.Save(); Refresh(); };
@@ -126,9 +128,38 @@ public sealed class TrayApp : ApplicationContext
         var tip = "PvP Bootcamp Companion: " + status;
         tray.Text = tip.Length > 127 ? tip[..127] : tip;
         linkItem.Visible = !settings.Linked;
+        if (statusForm is { IsDisposed: false, Visible: true }) statusForm.ShowStatus(View());
         unlinkItem.Visible = settings.Linked;
         uploadItem.Enabled = settings.Linked && !settings.Paused;
         folderItem.Text = "WoW folder: " + (settings.WowFolder ?? "not found") + "…";
+    }
+
+    /// <summary>The status window: one at a time; a second click brings it to the front.</summary>
+    private void ShowStatus()
+    {
+        if (linking is { IsDisposed: false }) { linking.Activate(); return; }
+        if (statusForm is not { IsDisposed: false })
+        {
+            statusForm = new StatusForm(
+                link: Link,
+                upload: async () => await TickAsync(force: true),
+                chooseFolder: ChooseFolder,
+                openPage: () => LinkForm.OpenUrl(settings.Server.TrimEnd('/') + "/account"));
+            statusForm.FormClosed += (_, _) => statusForm = null;
+        }
+        statusForm.ShowStatus(View());
+        statusForm.Show();
+        statusForm.WindowState = FormWindowState.Normal;
+        statusForm.Activate();
+    }
+
+    private StatusView View()
+    {
+        var folderOk = WowFolder.IsValid(settings.WowFolder);
+        var addon = folderOk ? WowFolder.AddonFolder(settings.WowFolder!) : null;
+        return new StatusView(settings.Linked, settings.LinkedAs, settings.WowFolder, folderOk, settings.LastUpload, settings.Paused,
+            worker.Status, FocusInfo.Read(addon is null ? null : Path.Combine(addon, "Focus.lua")),
+            typeof(TrayApp).Assembly.GetName().Version?.ToString(3) ?? "");
     }
 
     private void Link()

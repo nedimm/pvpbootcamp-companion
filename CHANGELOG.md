@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- **Your own window**: click the icon next to the clock and the app shows whether this PC is connected, your WoW folder, your last upload and your focus with your last battle and streak, with **Upload now** and **Open my page**.
+
 ## 0.1.1
 
 - One link window at a time: clicking the icon while you link brings the open window to the front.
