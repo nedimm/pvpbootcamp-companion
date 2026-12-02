@@ -10,4 +10,5 @@ The first release.
 - Writes your "1% better" focus (Focus.lua) and the drill and combos picked from your fights (Synced.lua) into the
   PvP Bootcamp addon's folder; a `/reload` at the gates shows them.
 - Sends the addon's own counts (presses that couldn't work) back, so your goal and streak follow every battle.
-- Sits next to the clock: status, upload now, pause, start with Windows, unlink.
+- Sits next to the clock: status, upload now, pause, start with Windows (on once linked), unlink.
+- Tells you when a newer version is out (it asks GitHub for the latest release at start and twice a day).

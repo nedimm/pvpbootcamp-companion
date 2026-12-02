@@ -21,6 +21,9 @@ public sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem startItem = new("Start with Windows") { CheckOnClick = true };
     private readonly ToolStripMenuItem folderItem = new();
     private readonly ToolStripMenuItem unlinkItem = new("Unlink this PC");
+    private readonly ToolStripMenuItem updateItem = new() { Visible = false };
+    private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 12 * 60 * 60 * 1000 };
+    private Version? told;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15_000 };
     private bool busy;
 
@@ -31,7 +34,7 @@ public sealed class TrayApp : ApplicationContext
         worker = new Worker(settings, api);
         var menu = new ContextMenuStrip();
         menu.Items.AddRange([
-            statusItem, new ToolStripSeparator(), linkItem, uploadItem,
+            statusItem, updateItem, new ToolStripSeparator(), linkItem, uploadItem,
             new ToolStripMenuItem("Open pvpbootcamp.com", null, (_, _) => LinkForm.OpenUrl(settings.Server)),
             new ToolStripSeparator(), pauseItem, startItem, folderItem, unlinkItem,
             new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit()),
@@ -55,6 +58,10 @@ public sealed class TrayApp : ApplicationContext
         }
         Refresh();
         timer.Start();
+        updateItem.Click += (_, _) => LinkForm.OpenUrl(UpdateCheck.ReleasesPage);
+        updateTimer.Tick += async (_, _) => await CheckForUpdateAsync();
+        updateTimer.Start();
+        _ = CheckForUpdateAsync();
         if (!WowFolder.IsValid(settings.WowFolder)) ChooseFolder();
         if (!settings.Linked) Link();
         else _ = StartAsync();
@@ -93,6 +100,20 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
+    /// <summary>A newer release on GitHub: a menu line to get it, and one note per version.</summary>
+    private async Task CheckForUpdateAsync()
+    {
+        var newer = await UpdateCheck.NewerAsync();
+        if (newer is null) return;
+        updateItem.Text = $"Update to {newer.ToString(3)}…";
+        updateItem.Visible = true;
+        if (newer != told)
+        {
+            told = newer;
+            Notify($"Version {newer.ToString(3)} is out: right-click the icon, Update.");
+        }
+    }
+
     private void Refresh()
     {
         var status = !WowFolder.IsValid(settings.WowFolder) ? "Choose your WoW: Forever folder"
@@ -116,8 +137,14 @@ public sealed class TrayApp : ApplicationContext
         {
             settings.Key = key;
             settings.LinkedAs = Environment.MachineName;
+            // Linked: the app starts with Windows from now on, so no battleground is missed (off again in the menu).
+            if (!StartsWithWindows())
+            {
+                SetStartWithWindows(true);
+                startItem.Checked = true;
+            }
             settings.Save();
-            Notify("Linked. After your next battleground your fights go to pvpbootcamp.com by themselves.");
+            Notify("Linked. After your next battleground your fights go to pvpbootcamp.com by themselves. The app starts with Windows.");
             _ = StartAsync();
         }
         Refresh();
@@ -178,6 +205,7 @@ public sealed class TrayApp : ApplicationContext
     private void Quit()
     {
         timer.Stop();
+        updateTimer.Stop();
         tray.Visible = false;
         api.Dispose();
         ExitThread();

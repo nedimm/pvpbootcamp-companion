@@ -183,3 +183,31 @@ public class AddonFileTests
         }
     }
 }
+
+public class UpdateCheckTests
+{
+    [Theory]
+    [InlineData("v0.2.0", "0.2.0")]
+    [InlineData("0.10.1", "0.10.1")]
+    [InlineData("V1.0", "1.0.0")]
+    [InlineData("latest", null)]
+    [InlineData(null, null)]
+    public void Release_tags_are_read_as_versions(string? tag, string? expected) =>
+        Assert.Equal(expected, UpdateCheck.Parse(tag)?.ToString(3));
+
+    [Fact]
+    public async Task A_newer_release_is_found_and_the_same_one_is_not()
+    {
+        Assert.Equal("9.9.9", (await UpdateCheck.NewerAsync(new Fake("v9.9.9")))?.ToString(3));
+        Assert.Null(await UpdateCheck.NewerAsync(new Fake("v" + UpdateCheck.Current.ToString(3))));
+        Assert.Null(await UpdateCheck.NewerAsync(new Fake(null))); // no release yet: GitHub answers 404
+    }
+
+    private sealed class Fake(string? tag) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(tag is null
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent($$"""{"tag_name":"{{tag}}"}""") });
+    }
+}
