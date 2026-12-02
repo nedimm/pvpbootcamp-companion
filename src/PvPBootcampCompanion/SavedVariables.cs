@@ -1,0 +1,220 @@
+using System.Globalization;
+using System.Text;
+
+namespace PvPBootcampCompanion;
+
+/// <summary>One battle as the addon counted it (its wasted presses), to send to pvpbootcamp.com.</summary>
+public sealed record AddonBattle(DateTimeOffset Ended, string Kind, double Count, double Minutes);
+
+/// <summary>
+/// Reads the PvP Bootcamp addon's saved file (WTF\Account\...\SavedVariables\PvPBootcamp.lua): only the two things the app
+/// needs, the addon's battle counts (kaizenBattles) and your level per class (levels). The file is Lua data written by the
+/// game; this is a small reader for that data, it runs nothing.
+/// </summary>
+public static class SavedVariables
+{
+    public static (List<AddonBattle> Battles, Dictionary<string, int> Levels) Read(string text)
+    {
+        var battles = new List<AddonBattle>();
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        var top = LuaData.Parse(text);
+        if (top.GetValueOrDefault("PvPBootcampDB") is not Dictionary<object, object?> db) return (battles, levels);
+
+        if (db.GetValueOrDefault("kaizenBattles") is Dictionary<object, object?> list)
+        {
+            foreach (var entry in list.Values.OfType<Dictionary<object, object?>>())
+            {
+                if (entry.GetValueOrDefault("ended") is string ended
+                    && DateTimeOffset.TryParse(ended, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+                    && entry.GetValueOrDefault("kind") is string kind
+                    && entry.GetValueOrDefault("count") is double count
+                    && entry.GetValueOrDefault("minutes") is double minutes)
+                    battles.Add(new AddonBattle(at.ToUniversalTime(), kind, count, minutes));
+            }
+        }
+        if (db.GetValueOrDefault("levels") is Dictionary<object, object?> byClass)
+        {
+            foreach (var (k, v) in byClass)
+                if (k is string token && v is double level && level is >= 1 and <= 60) levels[token] = (int)level;
+        }
+        return (battles.OrderBy(b => b.Ended).ToList(), levels);
+    }
+
+    /// <summary>"ROGUE:60,MAGE:42", the highest level per class over all files.</summary>
+    public static string LevelsText(IEnumerable<Dictionary<string, int>> all)
+    {
+        var merged = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var levels in all)
+            foreach (var (token, level) in levels)
+                merged[token] = Math.Max(merged.GetValueOrDefault(token), level);
+        return string.Join(",", merged.Select(kv => $"{kv.Key}:{kv.Value}"));
+    }
+}
+
+/// <summary>
+/// A reader for the Lua data WoW writes into saved-variables files: top-level "Name = value" lines, where a value is a
+/// string, number, true, false, nil or a table ({ ["key"] = value, value, ... }). Tables come back as dictionaries with
+/// string or number (double) keys; values in a list get the keys 1, 2, 3 ...
+/// </summary>
+public static class LuaData
+{
+    public static Dictionary<string, object?> Parse(string text)
+    {
+        var p = new Parser(text);
+        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        while (true)
+        {
+            p.SkipSpace();
+            if (p.AtEnd) break;
+            var name = p.Identifier();
+            if (name is null) break; // not data we understand: stop, keep what was read
+            p.SkipSpace();
+            if (!p.Eat('=')) break;
+            result[name] = p.Value();
+        }
+        return result;
+    }
+
+    private sealed class Parser(string s)
+    {
+        private int i;
+        public bool AtEnd => i >= s.Length;
+
+        public void SkipSpace()
+        {
+            while (i < s.Length)
+            {
+                if (char.IsWhiteSpace(s[i])) i++;
+                else if (s[i] == '-' && i + 1 < s.Length && s[i + 1] == '-')
+                {
+                    while (i < s.Length && s[i] != '\n') i++;
+                }
+                else break;
+            }
+        }
+
+        public bool Eat(char c)
+        {
+            SkipSpace();
+            if (i < s.Length && s[i] == c) { i++; return true; }
+            return false;
+        }
+
+        public string? Identifier()
+        {
+            var start = i;
+            while (i < s.Length && (char.IsAsciiLetterOrDigit(s[i]) || s[i] == '_')) i++;
+            return i > start && !char.IsAsciiDigit(s[start]) ? s[start..i] : null;
+        }
+
+        public object? Value()
+        {
+            SkipSpace();
+            if (AtEnd) throw new FormatException("value expected");
+            var c = s[i];
+            if (c == '{') return Table();
+            if (c == '"' || c == '\'') return String();
+            if (c == '-' || char.IsAsciiDigit(c) || c == '.') return Number();
+            var word = Identifier();
+            return word switch
+            {
+                "true" => true,
+                "false" => false,
+                "nil" => null,
+                _ => throw new FormatException("unknown value " + word),
+            };
+        }
+
+        private Dictionary<object, object?> Table()
+        {
+            i++; // {
+            var table = new Dictionary<object, object?>();
+            var next = 1;
+            while (true)
+            {
+                SkipSpace();
+                if (Eat('}')) return table;
+                object key;
+                if (s[i] == '[')
+                {
+                    i++;
+                    key = Value() ?? throw new FormatException("nil key");
+                    if (!Eat(']') || !Eat('=')) throw new FormatException("] = expected");
+                    table[key] = Value();
+                }
+                else
+                {
+                    var save = i;
+                    var name = Identifier();
+                    SkipSpace();
+                    if (name is not null && i < s.Length && s[i] == '=')
+                    {
+                        i++;
+                        table[name] = Value();
+                    }
+                    else
+                    {
+                        i = save;
+                        table[(double)next++] = Value();
+                    }
+                }
+                SkipSpace();
+                if (!Eat(',') && !Eat(';'))
+                {
+                    if (Eat('}')) return table;
+                    throw new FormatException(", or } expected");
+                }
+            }
+        }
+
+        private string String()
+        {
+            var quote = s[i++];
+            var sb = new StringBuilder();
+            while (i < s.Length && s[i] != quote)
+            {
+                var c = s[i++];
+                if (c != '\\' || i >= s.Length) { sb.Append(c); continue; }
+                var e = s[i++];
+                switch (e)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case '\n': sb.Append('\n'); break;
+                    default:
+                        if (char.IsAsciiDigit(e))
+                        {
+                            var digits = e.ToString();
+                            while (digits.Length < 3 && i < s.Length && char.IsAsciiDigit(s[i])) digits += s[i++];
+                            sb.Append((char)int.Parse(digits, CultureInfo.InvariantCulture));
+                        }
+                        else sb.Append(e);
+                        break;
+                }
+            }
+            i++; // closing quote
+            return sb.ToString();
+        }
+
+        private double Number()
+        {
+            var start = i;
+            if (s[i] == '-') i++;
+            while (i < s.Length && (char.IsAsciiLetterOrDigit(s[i]) || s[i] == '.' || ((s[i] == '-' || s[i] == '+') && (s[i - 1] is 'e' or 'E')))) i++;
+            var text = s[start..i];
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) || text.StartsWith("-0x", StringComparison.OrdinalIgnoreCase))
+            {
+                var neg = text[0] == '-';
+                var v = long.Parse(text[(neg ? 3 : 2)..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                return neg ? -v : v;
+            }
+            return text switch
+            {
+                "inf" or "1.#INF" => double.PositiveInfinity,
+                "-inf" or "-1.#INF" => double.NegativeInfinity,
+                _ => double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture),
+            };
+        }
+    }
+}

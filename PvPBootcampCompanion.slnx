@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PvPBootcampCompanion/PvPBootcampCompanion.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PvPBootcampCompanion.Tests/PvPBootcampCompanion.Tests.csproj" />
+  </Folder>
+</Solution>

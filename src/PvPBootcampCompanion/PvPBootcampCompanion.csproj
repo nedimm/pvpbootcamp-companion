@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PvPBootcampCompanion</AssemblyName>
+    <RootNamespace>PvPBootcampCompanion</RootNamespace>
+    <Product>PvP Bootcamp Companion</Product>
+    <Description>Uploads your World of Warcraft: Forever combat logs to pvpbootcamp.com and brings your 1% focus into the PvP Bootcamp addon.</Description>
+    <Company>PvP Bootcamp</Company>
+    <Copyright>Copyright (c) 2026 PvP Bootcamp</Copyright>
+    <Version>0.1.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="PvPBootcampCompanion.app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PvPBootcampCompanion.Tests" />
+  </ItemGroup>
+
+</Project>

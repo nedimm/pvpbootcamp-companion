@@ -1,0 +1,191 @@
+using Microsoft.Win32;
+
+namespace PvPBootcampCompanion;
+
+/// <summary>The icon next to the clock: what the app is doing, and a menu. It does its work every 15 seconds.</summary>
+public sealed class TrayApp : ApplicationContext
+{
+    public static readonly Icon AppIcon = LoadIcon();
+
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "PvPBootcampCompanion";
+
+    private readonly Settings settings;
+    private ApiClient api;
+    private Worker worker;
+    private readonly NotifyIcon tray;
+    private readonly ToolStripMenuItem statusItem = new() { Enabled = false };
+    private readonly ToolStripMenuItem linkItem = new("Link to your PvP Bootcamp account…");
+    private readonly ToolStripMenuItem uploadItem = new("Upload now");
+    private readonly ToolStripMenuItem pauseItem = new("Pause uploads") { CheckOnClick = true };
+    private readonly ToolStripMenuItem startItem = new("Start with Windows") { CheckOnClick = true };
+    private readonly ToolStripMenuItem folderItem = new();
+    private readonly ToolStripMenuItem unlinkItem = new("Unlink this PC");
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15_000 };
+    private bool busy;
+
+    public TrayApp(Settings settings)
+    {
+        this.settings = settings;
+        api = new ApiClient(settings.Server);
+        worker = new Worker(settings, api);
+        var menu = new ContextMenuStrip();
+        menu.Items.AddRange([
+            statusItem, new ToolStripSeparator(), linkItem, uploadItem,
+            new ToolStripMenuItem("Open pvpbootcamp.com", null, (_, _) => LinkForm.OpenUrl(settings.Server)),
+            new ToolStripSeparator(), pauseItem, startItem, folderItem, unlinkItem,
+            new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit()),
+        ]);
+        tray = new NotifyIcon { Icon = AppIcon, ContextMenuStrip = menu, Visible = true, Text = "PvP Bootcamp Companion" };
+        tray.DoubleClick += (_, _) => { if (!settings.Linked) Link(); else LinkForm.OpenUrl(settings.Server.TrimEnd('/') + "/account#companion"); };
+        linkItem.Click += (_, _) => Link();
+        uploadItem.Click += async (_, _) => await TickAsync(force: true);
+        pauseItem.CheckedChanged += (_, _) => { settings.Paused = pauseItem.Checked; settings.Save(); Refresh(); };
+        startItem.CheckedChanged += (_, _) => SetStartWithWindows(startItem.Checked);
+        folderItem.Click += (_, _) => ChooseFolder();
+        unlinkItem.Click += (_, _) => Unlink();
+        timer.Tick += async (_, _) => await TickAsync();
+
+        pauseItem.Checked = settings.Paused;
+        startItem.Checked = StartsWithWindows();
+        if (!WowFolder.IsValid(settings.WowFolder))
+        {
+            settings.WowFolder = WowFolder.Find();
+            settings.Save();
+        }
+        Refresh();
+        timer.Start();
+        if (!WowFolder.IsValid(settings.WowFolder)) ChooseFolder();
+        if (!settings.Linked) Link();
+        else _ = StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        if (await worker.RefreshFocusAsync(CancellationToken.None)) Notify("Your focus is in the addon: /reload in the game.");
+        Refresh();
+        await TickAsync();
+    }
+
+    private async Task TickAsync(bool force = false)
+    {
+        if (busy || settings.Paused || !settings.Linked) return;
+        busy = true;
+        try
+        {
+            if (await worker.RunOnceAsync(CancellationToken.None, force))
+                Notify($"New focus{(settings.FocusTitle is { } t ? ": " + t : "")}. In the game: /reload at the gates.");
+            if (worker.Unlinked)
+            {
+                settings.Key = null;
+                settings.Save();
+                Notify("This PC was removed from your account: link it again to keep uploading.");
+            }
+        }
+        catch (Exception e)
+        {
+            AppLog.Write("error: " + e);
+        }
+        finally
+        {
+            busy = false;
+            Refresh();
+        }
+    }
+
+    private void Refresh()
+    {
+        var status = !WowFolder.IsValid(settings.WowFolder) ? "Choose your WoW: Forever folder"
+            : !settings.Linked ? "Not linked yet"
+            : settings.Paused ? "Paused"
+            : worker.Status;
+        if (settings.LastUpload is { } last && settings.Linked) status += $" · last upload {last.ToLocalTime():HH:mm}";
+        statusItem.Text = status;
+        var tip = "PvP Bootcamp Companion: " + status;
+        tray.Text = tip.Length > 127 ? tip[..127] : tip;
+        linkItem.Visible = !settings.Linked;
+        unlinkItem.Visible = settings.Linked;
+        uploadItem.Enabled = settings.Linked && !settings.Paused;
+        folderItem.Text = "WoW folder: " + (settings.WowFolder ?? "not found") + "…";
+    }
+
+    private void Link()
+    {
+        using var form = new LinkForm(api);
+        if (form.ShowDialog() == DialogResult.OK && form.Key is { } key)
+        {
+            settings.Key = key;
+            settings.LinkedAs = Environment.MachineName;
+            settings.Save();
+            Notify("Linked. After your next battleground your fights go to pvpbootcamp.com by themselves.");
+            _ = StartAsync();
+        }
+        Refresh();
+    }
+
+    private void Unlink()
+    {
+        if (MessageBox.Show("Unlink this PC? The app stops uploading. To remove it from your account too, use Connected PCs on your account page (it opens next).",
+                "PvP Bootcamp Companion", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        settings.Key = null;
+        settings.Save();
+        LinkForm.OpenUrl(settings.Server.TrimEnd('/') + "/account#companion");
+        Refresh();
+    }
+
+    private void ChooseFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Choose your World of Warcraft \"_forever_\" folder (it holds Interface, Logs and WTF).",
+            UseDescriptionForTitle = true,
+            InitialDirectory = settings.WowFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+        };
+        while (dialog.ShowDialog() == DialogResult.OK)
+        {
+            if (WowFolder.IsValid(dialog.SelectedPath))
+            {
+                settings.WowFolder = dialog.SelectedPath;
+                settings.Save();
+                break;
+            }
+            MessageBox.Show("That folder doesn't look like WoW: Forever. Choose the \"_forever_\" folder inside your World of Warcraft folder.",
+                "PvP Bootcamp Companion", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        Refresh();
+    }
+
+    private static bool StartsWithWindows()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue(RunName) is string;
+    }
+
+    private static void SetStartWithWindows(bool on)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (on) key.SetValue(RunName, $"\"{Application.ExecutablePath}\"");
+        else key.DeleteValue(RunName, throwOnMissingValue: false);
+    }
+
+    private void Notify(string text)
+    {
+        tray.BalloonTipTitle = "PvP Bootcamp Companion";
+        tray.BalloonTipText = text;
+        tray.ShowBalloonTip(5000);
+    }
+
+    private void Quit()
+    {
+        timer.Stop();
+        tray.Visible = false;
+        api.Dispose();
+        ExitThread();
+    }
+
+    private static Icon LoadIcon()
+    {
+        using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("PvPBootcampCompanion.app.ico");
+        return stream is null ? SystemIcons.Application : new Icon(stream);
+    }
+}
