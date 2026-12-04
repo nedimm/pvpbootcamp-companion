@@ -198,16 +198,33 @@ public class UpdateCheckTests
     [Fact]
     public async Task A_newer_release_is_found_and_the_same_one_is_not()
     {
-        Assert.Equal("9.9.9", (await UpdateCheck.NewerAsync(new Fake("v9.9.9")))?.ToString(3));
+        Assert.Equal("9.9.9", (await UpdateCheck.NewerAsync(new Fake("v9.9.9")))?.Version.ToString(3));
         Assert.Null(await UpdateCheck.NewerAsync(new Fake("v" + UpdateCheck.Current.ToString(3))));
         Assert.Null(await UpdateCheck.NewerAsync(new Fake(null))); // no release yet: GitHub answers 404
     }
 
-    private sealed class Fake(string? tag) : HttpMessageHandler
+    [Fact]
+    public async Task The_release_brings_its_exe_size_and_SHA256()
+    {
+        const string assets = """
+            ,"assets":[{"name":"notes.txt","size":3,"browser_download_url":"https://github.com/x/notes.txt"},
+                       {"name":"PvPBootcampCompanion.exe","size":51779764,"digest":"sha256:ABDAA8",
+                        "browser_download_url":"https://github.com/nedimm/pvpbootcamp-companion/releases/download/v9.9.9/PvPBootcampCompanion.exe"}]
+            """;
+        var release = await UpdateCheck.NewerAsync(new Fake("v9.9.9", assets));
+        Assert.Equal("https://github.com/nedimm/pvpbootcamp-companion/releases/download/v9.9.9/PvPBootcampCompanion.exe", release!.ExeUrl);
+        Assert.Equal(51779764, release.Size);
+        Assert.Equal("abdaa8", release.Sha256);
+
+        var bare = await UpdateCheck.NewerAsync(new Fake("v9.9.9")); // a release without the exe: only the download page
+        Assert.Null(bare!.ExeUrl);
+    }
+
+    private sealed class Fake(string? tag, string more = "") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             Task.FromResult(tag is null
                 ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
-                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent($$"""{"tag_name":"{{tag}}"}""") });
+                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent($$"""{"tag_name":"{{tag}}"{{more}}}""") });
     }
 }

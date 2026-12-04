@@ -19,12 +19,17 @@ public sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem updateItem = new() { Visible = false };
     private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 12 * 60 * 60 * 1000 };
     private Version? told;
+    private Release? available; // a newer release on GitHub (0.1.4: one click installs it)
+    private bool updating;
+    /// <summary>Debug test feed only: install a found update without waiting for a click.</summary>
+    public static bool InstallAtOnce { get; set; }
+    private bool balloonIsUpdate; // the note on screen offers the update: clicking it installs
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15_000 };
     private bool busy;
     private LinkForm? linking; // the open link window: a second click brings it to the front instead of opening another
     private StatusForm? statusForm; // the app's own window, opened by a click on the icon (0.1.2)
 
-    public TrayApp(Settings settings)
+    public TrayApp(Settings settings, bool justUpdated = false)
     {
         this.settings = settings;
         api = new ApiClient(settings.Server);
@@ -39,6 +44,7 @@ public sealed class TrayApp : ApplicationContext
         tray = new NotifyIcon { Icon = AppIcon, ContextMenuStrip = menu, Visible = true, Text = "PvP Bootcamp Companion" };
         // A click on the icon opens the app's own window (0.1.2; it used to open the account page on the site).
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
+        tray.BalloonTipClicked += async (_, _) => { if (balloonIsUpdate) await UpdateSafelyAsync(); };
         linkItem.Click += (_, _) => Link();
         uploadItem.Click += async (_, _) => await TickAsync(force: true);
         pauseItem.CheckedChanged += (_, _) => { settings.Paused = pauseItem.Checked; settings.Save(); Refresh(); };
@@ -57,11 +63,12 @@ public sealed class TrayApp : ApplicationContext
         }
         Refresh();
         timer.Start();
-        updateItem.Click += (_, _) => LinkForm.OpenUrl(UpdateCheck.ReleasesPage);
+        updateItem.Click += async (_, _) => await UpdateSafelyAsync();
         updateTimer.Tick += async (_, _) => await CheckForUpdateAsync();
         updateTimer.Start();
         _ = CheckForUpdateAsync();
         if (!WowFolder.IsValid(settings.WowFolder) && !settings.ReadFailed) ChooseFolder();
+        if (justUpdated && !settings.ReadFailed) Notify($"Updated to {UpdateCheck.Current.ToString(3)}. It goes on uploading your fights.");
         if (settings.ReadFailed) Notify("Couldn't read the app's settings. Quit it (right-click the icon) and start it again.");
         else if (!settings.Linked) Link();
         else _ = StartAsync();
@@ -100,23 +107,81 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    /// <summary>A newer release on GitHub: a menu line to get it, and one note per version.</summary>
+    /// <summary>A newer release on GitHub: a menu line and a button in the window to install it, and one note per version.</summary>
     private async Task CheckForUpdateAsync()
     {
-        var newer = await UpdateCheck.NewerAsync();
-        if (newer is null) return;
-        updateItem.Text = $"Update to {newer.ToString(3)}…";
+        try { await FindUpdateAsync(); }
+        catch (Exception e) { AppLog.Write("update error: " + e); } // it runs on its own: nothing else would see the error
+    }
+
+    private async Task FindUpdateAsync()
+    {
+        if (updating || await UpdateCheck.NewerAsync() is not { } release) return;
+        available = release;
+        var version = release.Version.ToString(3);
+        updateItem.Text = $"Update to {version}";
         updateItem.Visible = true;
-        if (newer != told)
+        Refresh();
+        if (release.Version != told)
         {
-            told = newer;
-            Notify($"Version {newer.ToString(3)} is out: right-click the icon, Update.");
+            told = release.Version;
+            Notify($"Version {version} is out: click here to update. It takes a few seconds.", update: true);
         }
+        if (InstallAtOnce) await UpdateSafelyAsync();
+    }
+
+    /// <summary>
+    /// One click (0.1.4): wait for an upload in progress, download and swap the exe, start the new version and quit.
+    /// When it can't (no exe in the release, a folder Windows protects), the download page opens as before; whatever
+    /// goes wrong, uploads go on.
+    /// </summary>
+    private async Task UpdateSafelyAsync()
+    {
+        if (updating || available is not { } release) return;
+        updating = true;
+        var version = release.Version.ToString(3);
+        updateItem.Enabled = false;
+        updateItem.Text = $"Updating to {version}…";
+        timer.Stop();
+        Notify($"Updating to {version}: the Companion app restarts in a moment.");
+        Refresh();
+        string? reason;
+        var exe = Application.ExecutablePath;
+        try
+        {
+            while (busy) await Task.Delay(500);
+            reason = await Updater.DownloadAsync(release, exe);
+            if (reason is null)
+            {
+                AppLog.Write("restarting as " + version);
+                Updater.StartFinisher(exe); // the new version waits for this one to quit, takes its place and starts
+                Quit();
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            AppLog.Write("update error: " + e);
+            reason = "something went wrong";
+        }
+        GoOn(version);
+        Notify($"Couldn't update by itself ({reason}). The download page opens: replace the file there.");
+        LinkForm.OpenUrl(UpdateCheck.ReleasesPage);
+    }
+
+    private void GoOn(string version)
+    {
+        updating = false;
+        updateItem.Enabled = true;
+        updateItem.Text = $"Update to {version}";
+        timer.Start();
+        Refresh();
     }
 
     private void Refresh()
     {
-        var status = settings.ReadFailed ? "Couldn't read its settings: quit and start again"
+        var status = updating ? "Updating…"
+            : settings.ReadFailed ? "Couldn't read its settings: quit and start again"
             : !WowFolder.IsValid(settings.WowFolder) ? "Choose your WoW: Forever folder"
             : !settings.Linked ? "Not linked yet"
             : settings.Paused ? "Paused"
@@ -139,6 +204,7 @@ public sealed class TrayApp : ApplicationContext
         if (statusForm is not { IsDisposed: false })
         {
             statusForm = new StatusForm(
+                update: async () => await UpdateSafelyAsync(),
                 link: Link,
                 upload: async () => await TickAsync(force: true),
                 chooseFolder: ChooseFolder,
@@ -157,7 +223,8 @@ public sealed class TrayApp : ApplicationContext
         var addon = folderOk ? WowFolder.AddonFolder(settings.WowFolder!) : null;
         return new StatusView(settings.Linked, settings.LinkedAs, settings.WowFolder, folderOk, settings.LastUpload, settings.Paused,
             worker.Status, FocusInfo.Read(addon is null ? null : Path.Combine(addon, "Focus.lua")),
-            typeof(TrayApp).Assembly.GetName().Version?.ToString(3) ?? "");
+            typeof(TrayApp).Assembly.GetName().Version?.ToString(3) ?? "",
+            updating ? null : available?.Version.ToString(3), updating);
     }
 
     private void Link()
@@ -225,8 +292,9 @@ public sealed class TrayApp : ApplicationContext
         Refresh();
     }
 
-    private void Notify(string text)
+    private void Notify(string text, bool update = false)
     {
+        balloonIsUpdate = update;
         tray.BalloonTipTitle = "PvP Bootcamp Companion";
         tray.BalloonTipText = text;
         tray.ShowBalloonTip(5000);

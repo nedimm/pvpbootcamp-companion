@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.1.3
+## 0.1.4
 
+- **Updates in one click**: when a new version is out, click the note, **Update** in the menu or the button in the Companion app's window. It downloads the new version from GitHub, checks it and restarts as the new version in a few seconds, with your link, folder and Startup shortcut as they were.
 - **Starts with Windows every time**: the Companion app now starts from a shortcut in your Startup folder, and it shows in Task Manager's Startup apps. Your old setting moves over by itself, and the shortcut follows each new version.
 - **Stays linked after a sign-in**: when Windows isn't ready to hand over the Companion app's settings right after you sign in, it waits for them instead of asking you to link again, and it never saves over them.
 

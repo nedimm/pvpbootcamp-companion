@@ -22,19 +22,20 @@ public class StatusFormTests
 
     /// <summary>The window fits its text, connected with a focus and not connected (0.1.2).</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void The_window_fits_its_text(bool linked)
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, "0.1.5")]
+    public void The_window_fits_its_text(bool linked, string? newVersion)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
         {
             try
             {
-                using var form = new StatusForm(() => { }, () => { }, () => { }, () => { });
+                using var form = new StatusForm(() => { }, () => { }, () => { }, () => { }, () => { });
                 form.ShowStatus(new StatusView(linked, linked ? "REIHAX-LEGION" : null,
                     @"C:\Program Files (x86)\Battle.net\World of Warcraft\_forever_", true, linked ? DateTimeOffset.Now.AddMinutes(-20) : null,
-                    false, "Linked", linked ? new FocusInfo("Life-saver not used", 1.98, 0, 1) : null, "0.1.2"));
+                    false, "Linked", linked ? new FocusInfo("Life-saver not used", 1.98, 0, 1) : null, "0.1.2", newVersion));
                 form.StartPosition = FormStartPosition.Manual;
                 form.Location = new Point(-4000, -4000);
                 form.ShowInTaskbar = false;
@@ -45,7 +46,7 @@ public class StatusFormTests
                 {
                     using var bitmap = new Bitmap(form.Width, form.Height);
                     form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, form.Size));
-                    bitmap.Save(path.Replace(".png", linked ? "-linked.png" : "-not-linked.png"));
+                    bitmap.Save(path.Replace(".png", (linked ? "-linked" : "-not-linked") + (newVersion is null ? "" : "-update") + ".png"));
                 }
                 var layout = form.Controls.OfType<TableLayoutPanel>().Single();
                 Assert.True(layout.Right <= form.ClientSize.Width && layout.Bottom <= form.ClientSize.Height, $"the content {layout.Bounds} is bigger than the window {form.ClientSize}");

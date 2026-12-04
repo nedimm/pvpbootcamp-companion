@@ -22,7 +22,7 @@ public sealed record FocusInfo(string Title, double? Goal, double? Last, int? St
 
 /// <summary>What the status window shows, taken from the app when it opens.</summary>
 public sealed record StatusView(bool Linked, string? PcName, string? WowFolder, bool FolderFound, DateTimeOffset? LastUpload,
-    bool Paused, string Status, FocusInfo? Focus, string Version);
+    bool Paused, string Status, FocusInfo? Focus, string Version, string? NewVersion = null, bool Updating = false);
 
 /// <summary>
 /// The app's own window (0.1.2, your test 2026-12-02: a click on the icon opened a web page instead of the app):
@@ -32,12 +32,12 @@ public sealed class StatusForm : Form
 {
     private static readonly Color Green = Color.FromArgb(22, 163, 74), Grey = Color.FromArgb(100, 110, 125);
     private readonly TableLayoutPanel layout = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Fill };
-    private readonly Action link, upload, chooseFolder, openPage;
+    private readonly Action update, link, upload, chooseFolder, openPage;
     private StatusView? shown;
 
-    public StatusForm(Action link, Action upload, Action chooseFolder, Action openPage)
+    public StatusForm(Action update, Action link, Action upload, Action chooseFolder, Action openPage)
     {
-        (this.link, this.upload, this.chooseFolder, this.openPage) = (link, upload, chooseFolder, openPage);
+        (this.update, this.link, this.upload, this.chooseFolder, this.openPage) = (update, link, upload, chooseFolder, openPage);
         Text = "PvP Bootcamp Companion";
         Icon = TrayApp.AppIcon;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -60,6 +60,12 @@ public sealed class StatusForm : Form
         layout.Controls.Clear();
         layout.RowStyles.Clear();
         Add(Line("PvP Bootcamp Companion " + v.Version, 9, Grey));
+        if (v.Updating) Add(Line("Updating: the Companion app restarts in a moment.", 10, Green, bold: true, top: 4));
+        else if (v.NewVersion is { } nv)
+        {
+            Add(Line("Version " + nv + " is out", 10, Green, bold: true, top: 4));
+            Add(Button("Update to " + nv, update, top: 4));
+        }
         if (v.Linked)
         {
             Add(Line("● Connected" + (v.PcName is { Length: > 0 } pc ? " as " + pc : ""), 14, Green, bold: true, top: 6));
@@ -110,9 +116,9 @@ public sealed class StatusForm : Form
         Margin = new Padding(0, top, 0, 2),
     };
 
-    private static Button Button(string text, Action click)
+    private static Button Button(string text, Action click, int top = 0)
     {
-        var b = new Button { Text = text, AutoSize = true, Padding = new Padding(12, 4, 12, 4), Font = new Font("Segoe UI", 10), Margin = new Padding(0, 0, 8, 0) };
+        var b = new Button { Text = text, AutoSize = true, Padding = new Padding(12, 4, 12, 4), Font = new Font("Segoe UI", 10), Margin = new Padding(0, top, 8, 0) };
         b.Click += (_, _) => click();
         return b;
     }

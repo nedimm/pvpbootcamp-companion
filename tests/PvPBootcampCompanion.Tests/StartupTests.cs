@@ -5,6 +5,7 @@ namespace PvPBootcampCompanion.Tests;
 /// couldn't be read, and the app starts with Windows through a Startup-folder shortcut. Everything in a temp folder;
 /// the real settings, Startup folder and registry are never touched.
 /// </summary>
+[Collection("app folder")]
 public class StartupTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("pbc-start-");

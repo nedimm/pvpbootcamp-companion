@@ -5,6 +5,7 @@ namespace PvPBootcampCompanion.Tests;
 /// real link): a test WoW folder with a combat log and the addon's saved file; one round uploads the log, sends the
 /// addon's counts and writes Focus.lua and Synced.lua. COMPANION_E2E_LOG: the combat log to use.
 /// </summary>
+[Collection("app folder")]
 public class EndToEndTests
 {
     [Fact]
