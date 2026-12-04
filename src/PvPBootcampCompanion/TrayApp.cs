@@ -1,14 +1,9 @@
-using Microsoft.Win32;
-
 namespace PvPBootcampCompanion;
 
 /// <summary>The icon next to the clock: what the app is doing, and a menu. It does its work every 15 seconds.</summary>
 public sealed class TrayApp : ApplicationContext
 {
     public static readonly Icon AppIcon = LoadIcon();
-
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunName = "PvPBootcampCompanion";
 
     private readonly Settings settings;
     private ApiClient api;
@@ -47,13 +42,14 @@ public sealed class TrayApp : ApplicationContext
         linkItem.Click += (_, _) => Link();
         uploadItem.Click += async (_, _) => await TickAsync(force: true);
         pauseItem.CheckedChanged += (_, _) => { settings.Paused = pauseItem.Checked; settings.Save(); Refresh(); };
-        startItem.CheckedChanged += (_, _) => SetStartWithWindows(startItem.Checked);
+        startItem.CheckedChanged += (_, _) => Autostart.Set(startItem.Checked, Application.ExecutablePath);
         folderItem.Click += (_, _) => ChooseFolder();
         unlinkItem.Click += (_, _) => Unlink();
         timer.Tick += async (_, _) => await TickAsync();
 
         pauseItem.Checked = settings.Paused;
-        startItem.Checked = StartsWithWindows();
+        Autostart.Refresh(Application.ExecutablePath); // 0.1.3: the old Run entry becomes a Startup-folder shortcut to this version
+        startItem.Checked = Autostart.IsOn();
         if (!WowFolder.IsValid(settings.WowFolder))
         {
             settings.WowFolder = WowFolder.Find();
@@ -65,8 +61,9 @@ public sealed class TrayApp : ApplicationContext
         updateTimer.Tick += async (_, _) => await CheckForUpdateAsync();
         updateTimer.Start();
         _ = CheckForUpdateAsync();
-        if (!WowFolder.IsValid(settings.WowFolder)) ChooseFolder();
-        if (!settings.Linked) Link();
+        if (!WowFolder.IsValid(settings.WowFolder) && !settings.ReadFailed) ChooseFolder();
+        if (settings.ReadFailed) Notify("Couldn't read the app's settings. Quit it (right-click the icon) and start it again.");
+        else if (!settings.Linked) Link();
         else _ = StartAsync();
     }
 
@@ -119,7 +116,8 @@ public sealed class TrayApp : ApplicationContext
 
     private void Refresh()
     {
-        var status = !WowFolder.IsValid(settings.WowFolder) ? "Choose your WoW: Forever folder"
+        var status = settings.ReadFailed ? "Couldn't read its settings: quit and start again"
+            : !WowFolder.IsValid(settings.WowFolder) ? "Choose your WoW: Forever folder"
             : !settings.Linked ? "Not linked yet"
             : settings.Paused ? "Paused"
             : worker.Status;
@@ -183,9 +181,9 @@ public sealed class TrayApp : ApplicationContext
             settings.Key = key;
             settings.LinkedAs = Environment.MachineName;
             // Linked: the app starts with Windows from now on, so no battleground is missed (off again in the menu).
-            if (!StartsWithWindows())
+            if (!Autostart.IsOn())
             {
-                SetStartWithWindows(true);
+                Autostart.Set(true, Application.ExecutablePath);
                 startItem.Checked = true;
             }
             settings.Save();
@@ -225,19 +223,6 @@ public sealed class TrayApp : ApplicationContext
                 "PvP Bootcamp Companion", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         Refresh();
-    }
-
-    private static bool StartsWithWindows()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(RunName) is string;
-    }
-
-    private static void SetStartWithWindows(bool on)
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) key.SetValue(RunName, $"\"{Application.ExecutablePath}\"");
-        else key.DeleteValue(RunName, throwOnMissingValue: false);
     }
 
     private void Notify(string text)

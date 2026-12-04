@@ -59,21 +59,76 @@ public sealed class Settings
 
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
+    /// <summary>
+    /// True when settings.json was there but couldn't be read, even after waiting: the app then never saves over it
+    /// (it would lose your link and how far each log was uploaded).
+    /// </summary>
+    [JsonIgnore] public bool ReadFailed { get; private set; }
+
+    /// <summary>How long the start waits for settings or the key that can't be read yet, and how often it tries; tests shorten it.</summary>
+    public static TimeSpan RetryFor { get; set; } = TimeSpan.FromSeconds(60);
+    public static TimeSpan RetryEvery { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// At start (0.1.3): read the settings and the key, and wait up to a minute when Windows can't give them yet. Started
+    /// from the Startup folder 12 seconds after a sign-in (2026-12-04), the app couldn't read its own folder (not even
+    /// write its log), took that for "no settings" and asked to link the PC again.
+    /// </summary>
+    public static Settings LoadAtStart()
+    {
+        var settings = Load();
+        if (settings.ReadFailed || string.IsNullOrEmpty(settings.ProtectedKey) || settings.Key is not null) return settings;
+        var until = DateTime.UtcNow + RetryFor;
+        var tries = 0;
+        while (settings.Key is null && DateTime.UtcNow < until)
+        {
+            Thread.Sleep(RetryEvery);
+            tries++;
+        }
+        AppLog.Write(settings.Key is null
+            ? $"the link key couldn't be read after {tries} tries: link this PC again"
+            : $"the link key was readable after {tries} tries");
+        return settings;
+    }
+
     public static Settings Load()
     {
-        try
+        var until = DateTime.UtcNow + RetryFor;
+        for (var tries = 0; ; tries++)
         {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new();
+            try
+            {
+                if (!File.Exists(FilePath)) return new();
+                var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new();
+                if (tries > 0) AppLog.Write($"settings were readable after {tries} tries");
+                return settings;
+            }
+            catch (JsonException e)
+            {
+                // Damaged: keep a copy, then start fresh.
+                AppLog.Write("settings damaged, starting fresh (copy in settings.json.bad): " + e.Message);
+                try { File.Copy(FilePath, FilePath + ".bad", overwrite: true); } catch (Exception) { /* the copy is only a help */ }
+                return new();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (DateTime.UtcNow >= until)
+                {
+                    AppLog.Write($"settings unreadable after {tries + 1} tries, not touching them: " + e.Message);
+                    return new() { ReadFailed = true };
+                }
+                Thread.Sleep(RetryEvery);
+            }
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            AppLog.Write("settings unreadable, starting fresh: " + e.Message);
-        }
-        return new();
     }
 
     public void Save()
     {
+        if (ReadFailed)
+        {
+            AppLog.Write("settings not saved: they couldn't be read at start");
+            return;
+        }
         Directory.CreateDirectory(Folder);
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
@@ -98,7 +153,7 @@ public static class AppLog
                 File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
             }
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // never stop the app over its own log
         }

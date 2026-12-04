@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- **Starts with Windows every time**: the Companion app now starts from a shortcut in your Startup folder, and it shows in Task Manager's Startup apps. Your old setting moves over by itself, and the shortcut follows each new version.
+- **Stays linked after a sign-in**: when Windows isn't ready to hand over the Companion app's settings right after you sign in, it waits for them instead of asking you to link again, and it never saves over them.
+
 ## 0.1.2
 
 - **Your own window**: click the icon next to the clock and the app shows whether this PC is connected, your WoW folder, your last upload and your focus with your last battle and streak, with **Upload now** and **Open my page**.

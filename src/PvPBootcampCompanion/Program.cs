@@ -16,7 +16,7 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
-        var settings = Settings.Load();
+        var settings = Settings.LoadAtStart();
         var server = ServerFrom(args);
         if (server is not null && !string.Equals(server, settings.Server, StringComparison.OrdinalIgnoreCase))
         {
