@@ -9,7 +9,7 @@ public sealed record AddonBattle(DateTimeOffset Ended, string Kind, double Count
 /// <summary>A character's newest build as the addon saved it: talents, and from addon 0.8.5 its name, action bars with keys and
 /// movement and target keys (Moves: "MOVEFORWARD" → "W", "UP").</summary>
 public sealed record AddonBuild(string Guid, string Class, int Level, string? Race, string? Name, string From, List<string> Talents, List<AddonBar> Bars,
-    Dictionary<string, List<string>>? Moves = null);
+    Dictionary<string, List<string>>? Moves = null, string? Saved = null);
 
 public sealed record AddonBar(string Bar, List<AddonSlot> Slots);
 
@@ -74,7 +74,7 @@ public static class SavedVariables
             found.Add(new AddonBuild(guid, ((string)newest["class"]!).ToUpperInvariant(),
                 newest.GetValueOrDefault("level") is double level ? (int)level : 0,
                 Text(newest.GetValueOrDefault("race")), Text(newest.GetValueOrDefault("name")), (string)newest["date"]!,
-                talents, bars, Moves(newest.GetValueOrDefault("moves"))));
+                talents, bars, Moves(newest.GetValueOrDefault("moves")), Text(newest.GetValueOrDefault("saved"))));
         }
         return found;
 
@@ -92,7 +92,7 @@ public static class SavedVariables
     /// <summary>The newest build per character over all files (two WoW accounts can hold the same character).</summary>
     public static List<AddonBuild> Newest(IEnumerable<List<AddonBuild>> all) =>
         all.SelectMany(l => l).Where(b => b.Level is >= 1 and <= 60)
-            .GroupBy(b => b.Guid).Select(g => g.MaxBy(b => b.From, StringComparer.Ordinal)!)
+            .GroupBy(b => b.Guid).Select(g => g.MaxBy(b => b.Saved ?? b.From, StringComparer.Ordinal)!)
             .OrderBy(b => b.Guid, StringComparer.Ordinal).ToList();
 
     /// <summary>"ROGUE:60,MAGE:42", the highest level per class over all files.</summary>

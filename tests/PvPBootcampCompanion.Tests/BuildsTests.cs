@@ -17,7 +17,7 @@ public class BuildsTests
         ["trees"] = { { ["name"] = "tree 1111", ["points"] = 3, ["talents"] = { "Malice 3", }, }, },
         }, -- [1]
         {
-        ["class"] = "ROGUE", ["level"] = 25, ["race"] = "Skyborne", ["name"] = "Antrax", ["date"] = "2026-12-04 10:15:22",
+        ["class"] = "ROGUE", ["level"] = 25, ["race"] = "Skyborne", ["name"] = "Antrax", ["date"] = "2026-12-04 10:15:22", ["saved"] = "2026-12-04 15:15:00",
         ["gear"] = { { ["slot"] = 1, ["id"] = 4368, }, },
         ["trees"] = { { ["name"] = "tree 1111", ["points"] = 4, ["talents"] = { "Premeditation 1", "Improved Ambush 3", }, }, },
         ["bars"] = {
@@ -38,6 +38,7 @@ public class BuildsTests
         var b = Assert.Single(SavedVariables.Builds(Saved));
         Assert.Equal(("Player-5826-0A1B2C3D", "ROGUE", 25, "Skyborne", "Antrax", "2026-12-04 10:15:22"), (b.Guid, b.Class, b.Level, b.Race, b.Name, b.From));
         Assert.Equal(["Premeditation 1", "Improved Ambush 3"], b.Talents);
+        Assert.Equal("2026-12-04 15:15:00", b.Saved);
         Assert.Equal(["main", "stealth"], b.Bars.Select(x => x.Bar));
         Assert.Equal([new AddonSlot("Sinister Strike", "1"), new AddonSlot(null, "2"), new AddonSlot("Rupture", null)], b.Bars[0].Slots);
         Assert.Equal("ß", b.Bars[1].Slots[0].Key);
