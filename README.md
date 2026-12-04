@@ -16,7 +16,7 @@ and your focus.
 - **After every battleground** it picks up the new part of your combat log (`Logs\WoWCombatLog*.txt`) and the addon's
   battle counts, and sends them to pvpbootcamp.com.
 - **Your build** goes along whenever it changes: each character's talents and, with addon 0.8.5, its name, action bars and
-  keys, so the arena on pvpbootcamp.com plays your own character.
+  keys and your keys for moving and targeting, so the arena on pvpbootcamp.com plays your own character.
 - **pvpbootcamp.com** turns them into your focus, your goal, your drills and your progress on your own page.
 - **Back in the addon** they wait for you at the next gates: `Interface\AddOns\PvPBootcamp\Focus.lua` and `Synced.lua`.
 

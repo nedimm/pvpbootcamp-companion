@@ -6,8 +6,10 @@ namespace PvPBootcampCompanion;
 /// <summary>One battle as the addon counted it (its wasted presses), to send to pvpbootcamp.com.</summary>
 public sealed record AddonBattle(DateTimeOffset Ended, string Kind, double Count, double Minutes);
 
-/// <summary>A character's newest build as the addon saved it: talents, and from addon 0.8.5 its name and action bars with keys.</summary>
-public sealed record AddonBuild(string Guid, string Class, int Level, string? Race, string? Name, string From, List<string> Talents, List<AddonBar> Bars);
+/// <summary>A character's newest build as the addon saved it: talents, and from addon 0.8.5 its name, action bars with keys and
+/// movement and target keys (Moves: "MOVEFORWARD" → "W", "UP").</summary>
+public sealed record AddonBuild(string Guid, string Class, int Level, string? Race, string? Name, string From, List<string> Talents, List<AddonBar> Bars,
+    Dictionary<string, List<string>>? Moves = null);
 
 public sealed record AddonBar(string Bar, List<AddonSlot> Slots);
 
@@ -72,11 +74,14 @@ public static class SavedVariables
             found.Add(new AddonBuild(guid, ((string)newest["class"]!).ToUpperInvariant(),
                 newest.GetValueOrDefault("level") is double level ? (int)level : 0,
                 Text(newest.GetValueOrDefault("race")), Text(newest.GetValueOrDefault("name")), (string)newest["date"]!,
-                talents, bars));
+                talents, bars, Moves(newest.GetValueOrDefault("moves"))));
         }
         return found;
 
         static string? Text(object? o) => o is string { Length: > 0 } s ? s : null;
+        static Dictionary<string, List<string>>? Moves(object? o) => o is Dictionary<object, object?> t
+            ? t.Where(kv => kv.Key is string).ToDictionary(kv => (string)kv.Key, kv => List(kv.Value).OfType<string>().Where(k => k.Length > 0).ToList(), StringComparer.Ordinal)
+            : null;
         // A Lua list's values in order, and the tables among them.
         static IEnumerable<object?> List(object? o) => o is Dictionary<object, object?> t
             ? t.Where(kv => kv.Key is double).OrderBy(kv => (double)kv.Key).Select(kv => kv.Value)

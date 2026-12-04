@@ -24,6 +24,7 @@ public class BuildsTests
         { ["bar"] = "main", ["slots"] = { { ["key"] = "1", ["spell"] = "Sinister Strike", }, { ["key"] = "2", ["spell"] = "", }, { ["spell"] = "Rupture", }, }, },
         { ["bar"] = "stealth", ["slots"] = { { ["key"] = "ß", ["spell"] = "Ambush", }, }, },
         },
+        ["moves"] = { ["MOVEFORWARD"] = { "E", "UP", }, ["STRAFELEFT"] = { "S", }, ["JUMP"] = { }, },
         }, -- [2]
         },
         ["Creature-0-1"] = { { ["class"] = "ROGUE", ["date"] = "2026-12-04 10:00:00", }, },
@@ -40,6 +41,8 @@ public class BuildsTests
         Assert.Equal(["main", "stealth"], b.Bars.Select(x => x.Bar));
         Assert.Equal([new AddonSlot("Sinister Strike", "1"), new AddonSlot(null, "2"), new AddonSlot("Rupture", null)], b.Bars[0].Slots);
         Assert.Equal("ß", b.Bars[1].Slots[0].Key);
+        Assert.Equal(["E", "UP"], b.Moves!["MOVEFORWARD"]);
+        Assert.Empty(b.Moves["JUMP"]); // unbound
         Assert.Empty(SavedVariables.Builds("PvPBootcampDB = { [\"levels\"] = { } }"));
     }
 
@@ -75,6 +78,7 @@ public class BuildsTests
                 Assert.Equal("Antrax", b.GetProperty("name").GetString());
                 Assert.Equal("Sinister Strike", b.GetProperty("bars")[0].GetProperty("slots")[0].GetProperty("spell").GetString());
                 Assert.False(b.TryGetProperty("gear", out _));
+                Assert.Equal("S", b.GetProperty("moves").GetProperty("STRAFELEFT")[0].GetString());
             }
             await worker.RunOnceAsync(CancellationToken.None);
             Assert.Single(server.Builds); // nothing changed

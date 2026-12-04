@@ -2,7 +2,7 @@
 
 ## 0.1.5
 
-- **Your own character in the arena**: the Companion app brings each character's newest build to your account, with its talents and, with addon 0.8.5, its name, action bars and keys. Sign in on pvpbootcamp.com and the arena plays your character with your bars and keys. It goes again whenever your build changes.
+- **Your own character in the arena**: the Companion app brings each character's newest build to your account, with its talents and, with addon 0.8.5, its name, action bars and keys, and your keys for moving and targeting. Sign in on pvpbootcamp.com and the arena plays your character with your bars and keys. It goes again whenever your build changes.
 
 ## 0.1.4
 
