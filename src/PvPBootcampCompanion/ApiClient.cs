@@ -68,6 +68,10 @@ public sealed class ApiClient(string server, HttpMessageHandler? handler = null)
         SendAsync(HttpMethod.Post, "api/companion/results", key, levels,
             Json(battles.Select(b => new { ended = b.Ended, kind = b.Kind, count = b.Count, minutes = b.Minutes })), ct);
 
+    /// <summary>Your characters' newest builds, for the arena on pvpbootcamp.com (your own character, talents, bars and keys).</summary>
+    public Task<Answer> BuildsAsync(string key, IEnumerable<AddonBuild> builds, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "api/companion/builds", key, "", Json(builds), ct);
+
     private async Task<Answer> SendAsync(HttpMethod method, string path, string key, string levels, HttpContent? content, CancellationToken ct)
     {
         var url = path + (string.IsNullOrEmpty(levels) ? "" : "?levels=" + Uri.EscapeDataString(levels));

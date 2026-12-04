@@ -15,6 +15,8 @@ and your focus.
 
 - **After every battleground** it picks up the new part of your combat log (`Logs\WoWCombatLog*.txt`) and the addon's
   battle counts, and sends them to pvpbootcamp.com.
+- **Your build** goes along whenever it changes: each character's talents and, with addon 0.8.5, its name, action bars and
+  keys, so the arena on pvpbootcamp.com plays your own character.
 - **pvpbootcamp.com** turns them into your focus, your goal, your drills and your progress on your own page.
 - **Back in the addon** they wait for you at the next gates: `Interface\AddOns\PvPBootcamp\Focus.lua` and `Synced.lua`.
 
@@ -53,7 +55,8 @@ published on the [releases page](https://github.com/nedimm/pvpbootcamp-companion
 - Committers and reviewers: [nedimm](https://github.com/nedimm)
 - Approvers: [nedimm](https://github.com/nedimm)
 
-Privacy: the Companion app sends your battlegrounds and duels to pvpbootcamp.com once you link it to your account. See
+Privacy: the Companion app sends your battlegrounds and duels, and your characters' builds, to pvpbootcamp.com once you
+link it to your account. See
 the [privacy policy](https://pvpbootcamp.com/privacy).
 
 ## License

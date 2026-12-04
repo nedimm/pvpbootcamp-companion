@@ -24,6 +24,9 @@ public sealed class Settings
     /// <summary>The addon's battle counts up to this time have been sent.</summary>
     public DateTimeOffset? ResultsSentUntil { get; set; }
 
+    /// <summary>A fingerprint of the builds last sent: they go again only when they changed.</summary>
+    public string? BuildsSent { get; set; }
+
     public bool Paused { get; set; }
     public DateTimeOffset? LastUpload { get; set; }
     public string? FocusTitle { get; set; }

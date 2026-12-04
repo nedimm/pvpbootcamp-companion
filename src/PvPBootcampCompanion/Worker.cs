@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace PvPBootcampCompanion;
 
@@ -27,6 +29,11 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
     private readonly Dictionary<string, DateTime> savedSeen = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Dictionary<string, int>> levelsByFile = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<AddonBattle>> battlesByFile = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<AddonBuild>> buildsByFile = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset buildsRetryAt = DateTimeOffset.MinValue;
+
+    /// <summary>After a failed send of the builds, the next try waits this long.</summary>
+    public static TimeSpan BuildsRetry { get; set; } = TimeSpan.FromMinutes(10);
     private DateTimeOffset lastUploadTry = DateTimeOffset.MinValue;
 
     public string Levels => SavedVariables.LevelsText(levelsByFile.Values);
@@ -38,6 +45,7 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
         if (key is null || string.IsNullOrEmpty(settings.WowFolder)) return false;
         var wrote = false;
         wrote |= await SendResultsAsync(key, ct);
+        await SendBuildsAsync(key, ct);
         wrote |= await UploadLogsAsync(key, force, ct);
         return wrote;
     }
@@ -66,6 +74,35 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
         return Handle(answer);
     }
 
+    /// <summary>
+    /// Your characters' newest builds, when they changed since the last send (the game writes the saved file when you log
+    /// out or reload, so this follows your login and each battleground).
+    /// </summary>
+    private async Task SendBuildsAsync(string key, CancellationToken ct)
+    {
+        var builds = SavedVariables.Newest(buildsByFile.Values);
+        if (builds.Count == 0 || time.GetUtcNow() < buildsRetryAt) return;
+        // With the key: linked to another account, the builds go there too.
+        var print = Convert.ToHexString(SHA256.HashData([.. Encoding.UTF8.GetBytes(key), .. JsonSerializer.SerializeToUtf8Bytes(builds)]));
+        if (print == settings.BuildsSent) return;
+        var answer = await api.BuildsAsync(key, builds, ct);
+        switch (answer.Status)
+        {
+            case AnswerStatus.Ok or AnswerStatus.Refused:
+                settings.BuildsSent = print;
+                settings.Save();
+                AppLog.Write(answer.Status == AnswerStatus.Ok ? $"builds sent: {builds.Count} characters" : $"builds refused: {answer.Error}");
+                break;
+            case AnswerStatus.Unlinked:
+                Handle(answer);
+                break;
+            default:
+                buildsRetryAt = time.GetUtcNow() + BuildsRetry; // not this round's status: the focus stays on screen
+                AppLog.Write($"builds not sent: {answer.Error}");
+                break;
+        }
+    }
+
     /// <summary>The battles in all the addon's saved files (each file read again only when the game wrote it).</summary>
     private void ReadSavedFiles(out List<AddonBattle> battles)
     {
@@ -77,10 +114,12 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
                 var written = File.GetLastWriteTimeUtc(file);
                 if (!savedSeen.TryGetValue(file, out var seen) || seen != written)
                 {
-                    var (list, levels) = SavedVariables.Read(File.ReadAllText(file, Encoding.UTF8));
+                    var text = File.ReadAllText(file, Encoding.UTF8);
+                    var (list, levels) = SavedVariables.Read(text);
                     savedSeen[file] = written;
                     battlesByFile[file] = list;
                     levelsByFile[file] = levels;
+                    buildsByFile[file] = SavedVariables.Builds(text);
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)

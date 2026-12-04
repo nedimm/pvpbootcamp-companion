@@ -6,6 +6,13 @@ namespace PvPBootcampCompanion;
 /// <summary>One battle as the addon counted it (its wasted presses), to send to pvpbootcamp.com.</summary>
 public sealed record AddonBattle(DateTimeOffset Ended, string Kind, double Count, double Minutes);
 
+/// <summary>A character's newest build as the addon saved it: talents, and from addon 0.8.5 its name and action bars with keys.</summary>
+public sealed record AddonBuild(string Guid, string Class, int Level, string? Race, string? Name, string From, List<string> Talents, List<AddonBar> Bars);
+
+public sealed record AddonBar(string Bar, List<AddonSlot> Slots);
+
+public sealed record AddonSlot(string? Spell, string? Key);
+
 /// <summary>
 /// Reads the PvP Bootcamp addon's saved file (WTF\Account\...\SavedVariables\PvPBootcamp.lua): only the two things the app
 /// needs, the addon's battle counts (kaizenBattles) and your level per class (levels). The file is Lua data written by the
@@ -39,6 +46,49 @@ public static class SavedVariables
         }
         return (battles.OrderBy(b => b.Ended).ToList(), levels);
     }
+
+    /// <summary>
+    /// Each character's newest build (the addon keeps a list per character): class, level, race, name, talents and the
+    /// action bars. Gear and older builds stay home. Builds of other files are merged with <see cref="Newest"/>.
+    /// </summary>
+    public static List<AddonBuild> Builds(string text)
+    {
+        var found = new List<AddonBuild>();
+        if (LuaData.Parse(text).GetValueOrDefault("PvPBootcampDB") is not Dictionary<object, object?> db
+            || db.GetValueOrDefault("builds") is not Dictionary<object, object?> byCharacter) return found;
+        foreach (var (k, v) in byCharacter)
+        {
+            if (k is not string guid || !guid.StartsWith("Player-", StringComparison.Ordinal) || v is not Dictionary<object, object?> list) continue;
+            var newest = list.Values.OfType<Dictionary<object, object?>>()
+                .Where(b => b.GetValueOrDefault("class") is string && b.GetValueOrDefault("date") is string)
+                .MaxBy(b => (string)b["date"]!, StringComparer.Ordinal);
+            if (newest is null) continue;
+            var talents = Tables(newest.GetValueOrDefault("trees")).SelectMany(t => List(t.GetValueOrDefault("talents")).OfType<string>()).ToList();
+            var bars = Tables(newest.GetValueOrDefault("bars"))
+                .Where(b => b.GetValueOrDefault("bar") is string)
+                .Select(b => new AddonBar((string)b["bar"]!, Tables(b.GetValueOrDefault("slots"))
+                    .Select(s => new AddonSlot(Text(s.GetValueOrDefault("spell")), Text(s.GetValueOrDefault("key")))).ToList()))
+                .ToList();
+            found.Add(new AddonBuild(guid, ((string)newest["class"]!).ToUpperInvariant(),
+                newest.GetValueOrDefault("level") is double level ? (int)level : 0,
+                Text(newest.GetValueOrDefault("race")), Text(newest.GetValueOrDefault("name")), (string)newest["date"]!,
+                talents, bars));
+        }
+        return found;
+
+        static string? Text(object? o) => o is string { Length: > 0 } s ? s : null;
+        // A Lua list's values in order, and the tables among them.
+        static IEnumerable<object?> List(object? o) => o is Dictionary<object, object?> t
+            ? t.Where(kv => kv.Key is double).OrderBy(kv => (double)kv.Key).Select(kv => kv.Value)
+            : [];
+        static IEnumerable<Dictionary<object, object?>> Tables(object? o) => List(o).OfType<Dictionary<object, object?>>();
+    }
+
+    /// <summary>The newest build per character over all files (two WoW accounts can hold the same character).</summary>
+    public static List<AddonBuild> Newest(IEnumerable<List<AddonBuild>> all) =>
+        all.SelectMany(l => l).Where(b => b.Level is >= 1 and <= 60)
+            .GroupBy(b => b.Guid).Select(g => g.MaxBy(b => b.From, StringComparer.Ordinal)!)
+            .OrderBy(b => b.Guid, StringComparer.Ordinal).ToList();
 
     /// <summary>"ROGUE:60,MAGE:42", the highest level per class over all files.</summary>
     public static string LevelsText(IEnumerable<Dictionary<string, int>> all)

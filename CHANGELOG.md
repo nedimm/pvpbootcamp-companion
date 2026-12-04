@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- **Your own character in the arena**: the Companion app brings each character's newest build to your account, with its talents and, with addon 0.8.5, its name, action bars and keys. Sign in on pvpbootcamp.com and the arena plays your character with your bars and keys. It goes again whenever your build changes.
+
 ## 0.1.4
 
 - **Updates in one click**: when a new version is out, click the note, **Update** in the menu or the button in the Companion app's window. It downloads the new version from GitHub, checks it and restarts as the new version in a few seconds, with your link, folder and Startup shortcut as they were.
