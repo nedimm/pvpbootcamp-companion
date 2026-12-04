@@ -48,6 +48,25 @@ public class BuildsTests
     }
 
     [Fact]
+    public void An_empty_build_saved_at_logout_does_not_hide_the_real_one()
+    {
+        // Addons before 0.8.5's fix saved one more build at logout with no talents and no bars.
+        const string Logout = """
+            {
+            ["class"] = "ROGUE", ["level"] = 25, ["date"] = "2026-12-04 15:53:00", ["saved"] = "2026-12-04 15:53:00", ["reason"] = "logout",
+            ["trees"] = { }, ["bars"] = { },
+            }, -- [3]
+            """;
+        var withLogout = Saved.Replace("}, -- [2]", "}, -- [2]\n" + Logout);
+        Assert.Contains("logout", withLogout);
+        var b = Assert.Single(SavedVariables.Builds(withLogout));
+        Assert.Equal(["Premeditation 1", "Improved Ambush 3"], b.Talents);
+        Assert.Equal(["main", "stealth"], b.Bars.Select(x => x.Bar));
+        Assert.Equal(["E", "UP"], b.Moves!["MOVEFORWARD"]);
+        Assert.Equal(("Antrax", 25, "2026-12-04 15:15:00"), (b.Name, b.Level, b.Saved));
+    }
+
+    [Fact]
     public void The_same_character_in_two_files_keeps_its_newest_build()
     {
         var old = new AddonBuild("Player-1-0A1B2C", "ROGUE", 20, null, null, "2026-12-01 10:00:00", [], []);

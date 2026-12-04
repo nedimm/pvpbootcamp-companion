@@ -61,23 +61,31 @@ public static class SavedVariables
         foreach (var (k, v) in byCharacter)
         {
             if (k is not string guid || !guid.StartsWith("Player-", StringComparison.Ordinal) || v is not Dictionary<object, object?> list) continue;
-            var newest = list.Values.OfType<Dictionary<object, object?>>()
+            var all = list.Values.OfType<Dictionary<object, object?>>()
                 .Where(b => b.GetValueOrDefault("class") is string && b.GetValueOrDefault("date") is string)
-                .MaxBy(b => (string)b["date"]!, StringComparer.Ordinal);
-            if (newest is null) continue;
-            var talents = Tables(newest.GetValueOrDefault("trees")).SelectMany(t => List(t.GetValueOrDefault("talents")).OfType<string>()).ToList();
-            var bars = Tables(newest.GetValueOrDefault("bars"))
-                .Where(b => b.GetValueOrDefault("bar") is string)
-                .Select(b => new AddonBar((string)b["bar"]!, Tables(b.GetValueOrDefault("slots"))
-                    .Select(s => new AddonSlot(Text(s.GetValueOrDefault("spell")), Text(s.GetValueOrDefault("key")))).ToList()))
-                .ToList();
+                .OrderBy(b => (string)b["date"]!, StringComparer.Ordinal).ToList();
+            if (all.Count == 0) continue;
+            // Addons before 0.8.5's fix saved an empty build at logout (no talents, no bars): the newest build with talents
+            // counts, and the bars and keys come from the newest build that carries them.
+            var newest = all.LastOrDefault(b => TalentsOf(b).Count > 0) ?? all[^1];
+            var withBars = all.LastOrDefault(b => BarsOf(b).Count > 0) ?? newest;
+            var withMoves = all.LastOrDefault(b => b.GetValueOrDefault("moves") is Dictionary<object, object?>) ?? newest;
+            var levels = all[^1].GetValueOrDefault("level") is double l1 ? (int)l1 : 0;
             found.Add(new AddonBuild(guid, ((string)newest["class"]!).ToUpperInvariant(),
-                newest.GetValueOrDefault("level") is double level ? (int)level : 0,
-                Text(newest.GetValueOrDefault("race")), Text(newest.GetValueOrDefault("name")), (string)newest["date"]!,
-                talents, bars, Moves(newest.GetValueOrDefault("moves")), Text(newest.GetValueOrDefault("saved"))));
+                Math.Max(newest.GetValueOrDefault("level") is double level ? (int)level : 0, levels),
+                Text(newest.GetValueOrDefault("race")), Text(newest.GetValueOrDefault("name")) ?? Text(all[^1].GetValueOrDefault("name")), (string)newest["date"]!,
+                TalentsOf(newest), BarsOf(withBars), Moves(withMoves.GetValueOrDefault("moves")),
+                Text(withBars.GetValueOrDefault("saved")) ?? Text(withBars.GetValueOrDefault("date"))));
         }
         return found;
 
+        static List<string> TalentsOf(Dictionary<object, object?> b) =>
+            Tables(b.GetValueOrDefault("trees")).SelectMany(t => List(t.GetValueOrDefault("talents")).OfType<string>()).ToList();
+        static List<AddonBar> BarsOf(Dictionary<object, object?> b) => Tables(b.GetValueOrDefault("bars"))
+            .Where(x => x.GetValueOrDefault("bar") is string)
+            .Select(x => new AddonBar((string)x["bar"]!, Tables(x.GetValueOrDefault("slots"))
+                .Select(s => new AddonSlot(Text(s.GetValueOrDefault("spell")), Text(s.GetValueOrDefault("key")))).ToList()))
+            .ToList();
         static string? Text(object? o) => o is string { Length: > 0 } s ? s : null;
         static Dictionary<string, List<string>>? Moves(object? o) => o is Dictionary<object, object?> t
             ? t.Where(kv => kv.Key is string).ToDictionary(kv => (string)kv.Key, kv => List(kv.Value).OfType<string>().Where(k => k.Length > 0).ToList(), StringComparer.Ordinal)
