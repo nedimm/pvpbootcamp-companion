@@ -33,7 +33,7 @@ dotnet test
 dotnet run --project src/PvPBootcampCompanion -- --server http://localhost:5014
 ```
 
-The release file (one .exe, no .NET needed on the player's PC):
+The release file (one .exe, no .NET needed on the player's PC; GitHub Actions builds the published one from a `v<version>` tag):
 
 ```
 dotnet publish src/PvPBootcampCompanion -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
@@ -41,6 +41,20 @@ dotnet publish src/PvPBootcampCompanion -c Release -r win-x64 --self-contained t
 
 `--server` points the app at another server (for testing against a local copy of the site); it's remembered, and the link
 starts over.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Every release is built from this repository's source by GitHub Actions ([Build](.github/workflows/build.yml)) and
+published on the [releases page](https://github.com/nedimm/pvpbootcamp-companion/releases).
+
+- Committers and reviewers: [nedimm](https://github.com/nedimm)
+- Approvers: [nedimm](https://github.com/nedimm)
+
+Privacy: the Companion app sends your battlegrounds and duels to pvpbootcamp.com once you link it to your account. See
+the [privacy policy](https://pvpbootcamp.com/privacy).
 
 ## License
 

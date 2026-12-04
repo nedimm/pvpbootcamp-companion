@@ -1,0 +1,64 @@
+# Builds the Companion app from this repository's source on GitHub's servers.
+# - Every push and pull request: build and test, and keep the exe as a build artifact.
+# - A tag "v<version>" (the same version as <Version> in the .csproj): also publishes the GitHub release with
+#   PvPBootcampCompanion.exe, which the app's one-click update downloads (it checks the asset's SHA-256).
+# Code signing (SignPath Foundation) goes between "Publish" and "Release" once the project is accepted.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Publish
+        run: dotnet publish src/PvPBootcampCompanion -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+
+      - name: Check the version
+        shell: pwsh
+        run: |
+          $version = (Get-Item out/PvPBootcampCompanion.exe).VersionInfo.ProductVersion -replace '\+.*$', ''
+          Write-Host "Built version $version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match the version $version in the .csproj"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PvPBootcampCompanion
+          path: out/PvPBootcampCompanion.exe
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          # The release notes: this version's section of CHANGELOG.md.
+          $lines = Get-Content CHANGELOG.md
+          $start = [array]::IndexOf($lines, "## $version")
+          $notes = if ($start -ge 0) {
+            $rest = $lines[($start + 1)..($lines.Length - 1)]
+            $end = ($rest | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+            ($(if ($end) { $rest[0..($end - 2)] } else { $rest }) -join "`n").Trim()
+          } else { "PvP Bootcamp Companion $version" }
+          Set-Content -Path notes.md -Value $notes
+          gh release create $env:GITHUB_REF_NAME out/PvPBootcampCompanion.exe --title "PvP Bootcamp Companion $version" --notes-file notes.md
