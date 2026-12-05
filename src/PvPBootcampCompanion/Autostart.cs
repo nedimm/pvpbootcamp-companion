@@ -5,8 +5,10 @@ namespace PvPBootcampCompanion;
 /// <summary>
 /// Start with Windows through a shortcut in your Startup folder (0.1.3). Up to 0.1.2 the app used the Run key in the
 /// registry, and a Windows 11 preview build (26300, 2026-12-04) skipped that entry at every sign-in without a word and
-/// hid it in Task Manager, while a Startup-folder shortcut started fine. The old Run entry is moved to the shortcut by
-/// itself, and the shortcut always points at the version that runs now.
+/// hid it in Task Manager, while a Startup-folder shortcut started fine (most likely the same cause as in
+/// Settings.LoadAtStart: written from inside the Claude desktop app's package, the entry went to its private copy of the
+/// registry). The old Run entry is moved to the shortcut by itself, and the shortcut always points at the version that
+/// runs now.
 /// </summary>
 public static class Autostart
 {

@@ -73,9 +73,11 @@ public sealed class Settings
     public static TimeSpan RetryEvery { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// At start (0.1.3): read the settings and the key, and wait up to a minute when Windows can't give them yet. Started
-    /// from the Startup folder 12 seconds after a sign-in (2026-12-04), the app couldn't read its own folder (not even
-    /// write its log), took that for "no settings" and asked to link the PC again.
+    /// At start (0.1.3): read the settings and the key, and wait up to a minute when Windows can't give them yet. Added
+    /// for a "link this PC again" after a sign-in on 2026-12-04; the real cause, found 2026-12-05, was on the developer's
+    /// PC only: the app had been started from inside the Claude desktop app (an MSIX package), whose %APPDATA% is a
+    /// private copy, so the link was saved there, and the app Windows starts read the real, unlinked folder. The wait
+    /// stays as a harmless guard.
     /// </summary>
     public static Settings LoadAtStart()
     {
