@@ -46,8 +46,8 @@ starts over.
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+Releases will be signed with Microsoft Artifact Signing, publisher Reihax UG (haftungsbeschränkt), once Microsoft has
+confirmed the company's identity.
 
 Every release is built from this repository's source by GitHub Actions ([Build](.github/workflows/build.yml)) and
 published on the [releases page](https://github.com/nedimm/pvpbootcamp-companion/releases).
