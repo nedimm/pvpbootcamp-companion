@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- **Signed by Reihax UG**: Windows now shows Reihax UG (haftungsbeschränkt), the company behind PvP Bootcamp, as the Companion app's publisher, signed through Microsoft Artifact Signing.
+
 ## 0.1.5
 
 - **Your character on your account**: the Companion app brings each character's newest build to your pvpbootcamp.com account: its talents and, with the next addon version, its name, action bars and keys, your keys for moving and targeting included. Whenever your build changes, it goes again by itself, so what's coming next on pvpbootcamp.com plays your own character, with your bars and your keys.

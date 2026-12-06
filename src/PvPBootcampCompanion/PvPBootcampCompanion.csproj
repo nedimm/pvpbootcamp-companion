@@ -12,7 +12,7 @@
     <Description>Brings your World of Warcraft: Forever battlegrounds to pvpbootcamp.com and your focus into the PvP Bootcamp addon.</Description>
     <Company>PvP Bootcamp</Company>
     <Copyright>Copyright (c) 2026 PvP Bootcamp</Copyright>
-    <Version>0.1.5</Version>
+    <Version>0.1.6</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
