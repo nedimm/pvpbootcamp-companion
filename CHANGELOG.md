@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- **Upload now tells you what happened**: right after the click the Companion app says "Checking your log…", then the answer, in its window and as a note next to the clock: "Sent 3 fights just now.", "Checked just now: no new fights since 14:32." or why it couldn't, and that it tries again by itself.
+- **World PvP fights go up too**: with PvP Bootcamp addon 0.8.6, logging turns on when an enemy player comes near, and the Companion app takes those fights to pvpbootcamp.com like your battlegrounds and duels.
+
 ## 0.1.6
 
 - **Signed by Reihax UG**: Windows now shows Reihax UG (haftungsbeschränkt), the company behind PvP Bootcamp, as the Companion app's publisher, signed through Microsoft Artifact Signing.

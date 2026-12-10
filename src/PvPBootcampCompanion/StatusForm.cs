@@ -22,7 +22,8 @@ public sealed record FocusInfo(string Title, double? Goal, double? Last, int? St
 
 /// <summary>What the status window shows, taken from the app when it opens.</summary>
 public sealed record StatusView(bool Linked, string? PcName, string? WowFolder, bool FolderFound, DateTimeOffset? LastUpload,
-    bool Paused, string Status, FocusInfo? Focus, string Version, string? NewVersion = null, bool Updating = false);
+    bool Paused, string Status, FocusInfo? Focus, string Version, string? NewVersion = null, bool Updating = false,
+    string? UploadNote = null);
 
 /// <summary>
 /// The app's own window (0.1.2, your test 2026-12-02: a click on the icon opened a web page instead of the app):
@@ -70,7 +71,7 @@ public sealed class StatusForm : Form
         {
             Add(Line("● Connected" + (v.PcName is { Length: > 0 } pc ? " as " + pc : ""), 14, Green, bold: true, top: 6));
             Add(Line(v.Paused ? "Uploads are paused (right-click the icon to go on)." :
-                "Every battleground goes to pvpbootcamp.com by itself, and your focus comes back into the addon.", 10, top: 2));
+                "Every battleground, duel and world PvP fight goes to pvpbootcamp.com by itself, and your focus comes back into the addon.", 10, top: 2));
         }
         else
         {
@@ -79,7 +80,7 @@ public sealed class StatusForm : Form
         }
         Add(Line(v.FolderFound ? "WoW: Forever: " + v.WowFolder : "Your WoW: Forever folder isn't chosen yet.", 9, Grey, top: 10));
         if (v.Linked)
-            Add(Line(v.LastUpload is { } last ? "Last upload: " + When(last) : "No fights uploaded yet: play a battleground or a duel.", 9, Grey));
+            Add(Line(v.LastUpload is { } last ? "Last upload: " + When(last) : "No fights uploaded yet: play a battleground, a duel or a world PvP fight.", 9, Grey));
         if (v.Focus is { } f)
         {
             Add(Line("Your focus: " + f.Title, 12, bold: true, top: 14));
@@ -97,6 +98,9 @@ public sealed class StatusForm : Form
             buttons.Controls.Add(Button("Open my page", openPage));
         }
         Add(buttons);
+        // The answer to "Upload now" (0.1.7), right under the button.
+        if (v.Linked && v.UploadNote is { } note)
+            Add(Line(note, 10, note.StartsWith("Sent", StringComparison.Ordinal) ? Green : null, bold: note.StartsWith("Sent", StringComparison.Ordinal), top: 8));
         layout.ResumeLayout();
     }
 

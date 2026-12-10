@@ -28,6 +28,8 @@ public sealed class TrayApp : ApplicationContext
     private bool busy;
     private LinkForm? linking; // the open link window: a second click brings it to the front instead of opening another
     private StatusForm? statusForm; // the app's own window, opened by a click on the icon (0.1.2)
+    private string? uploadNote; // the answer to the last "Upload now" (0.1.7), shown in the window for a few minutes
+    private DateTimeOffset uploadNoteAt;
 
     public TrayApp(Settings settings, bool justUpdated = false)
     {
@@ -46,7 +48,7 @@ public sealed class TrayApp : ApplicationContext
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
         tray.BalloonTipClicked += async (_, _) => { if (balloonIsUpdate) await UpdateSafelyAsync(); };
         linkItem.Click += (_, _) => Link();
-        uploadItem.Click += async (_, _) => await TickAsync(force: true);
+        uploadItem.Click += async (_, _) => await UploadNowAsync();
         pauseItem.CheckedChanged += (_, _) => { settings.Paused = pauseItem.Checked; settings.Save(); Refresh(); };
         startItem.CheckedChanged += (_, _) => Autostart.Set(startItem.Checked, Application.ExecutablePath);
         folderItem.Click += (_, _) => ChooseFolder();
@@ -105,6 +107,29 @@ public sealed class TrayApp : ApplicationContext
             busy = false;
             Refresh();
         }
+    }
+
+    /// <summary>
+    /// "Upload now" (0.1.7): "Checking your log…" at once, then what happened (fights sent, nothing new since …, or why
+    /// not), in the window and as a note next to the clock, so the answer shows with the window closed too.
+    /// </summary>
+    private async Task UploadNowAsync()
+    {
+        if (!settings.Linked || settings.Paused || updating) return;
+        SetNote("Checking your log…");
+        while (busy) await Task.Delay(200); // a round already running: wait, then check once more
+        await TickAsync(force: true);
+        var text = Worker.Describe(worker.LastCheck, settings.LastUpload, DateTimeOffset.Now);
+        AppLog.Write("upload now: " + text);
+        SetNote(text);
+        Notify(text);
+    }
+
+    private void SetNote(string text)
+    {
+        uploadNote = text;
+        uploadNoteAt = DateTimeOffset.Now;
+        Refresh();
     }
 
     /// <summary>A newer release on GitHub: a menu line and a button in the window to install it, and one note per version.</summary>
@@ -206,7 +231,7 @@ public sealed class TrayApp : ApplicationContext
             statusForm = new StatusForm(
                 update: async () => await UpdateSafelyAsync(),
                 link: Link,
-                upload: async () => await TickAsync(force: true),
+                upload: async () => await UploadNowAsync(),
                 chooseFolder: ChooseFolder,
                 openPage: () => LinkForm.OpenUrl(settings.Server.TrimEnd('/') + "/account"));
             statusForm.FormClosed += (_, _) => statusForm = null;
@@ -224,7 +249,8 @@ public sealed class TrayApp : ApplicationContext
         return new StatusView(settings.Linked, settings.LinkedAs, settings.WowFolder, folderOk, settings.LastUpload, settings.Paused,
             worker.Status, FocusInfo.Read(addon is null ? null : Path.Combine(addon, "Focus.lua")),
             typeof(TrayApp).Assembly.GetName().Version?.ToString(3) ?? "",
-            updating ? null : available?.Version.ToString(3), updating);
+            updating ? null : available?.Version.ToString(3), updating,
+            DateTimeOffset.Now - uploadNoteAt < TimeSpan.FromMinutes(5) ? uploadNote : null);
     }
 
     private void Link()
@@ -254,7 +280,7 @@ public sealed class TrayApp : ApplicationContext
                 startItem.Checked = true;
             }
             settings.Save();
-            Notify("Linked. After your next battleground your fights go to pvpbootcamp.com by themselves. The app starts with Windows.");
+            Notify("Linked. From your next fight on, your fights go to pvpbootcamp.com by themselves. The app starts with Windows.");
             _ = StartAsync();
         }
         Refresh();

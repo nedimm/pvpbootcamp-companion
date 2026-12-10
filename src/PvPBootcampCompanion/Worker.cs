@@ -4,6 +4,9 @@ using System.Text.Json;
 
 namespace PvPBootcampCompanion;
 
+/// <summary>What one round did with the logs (0.1.7): parts and fights sent, or why it couldn't.</summary>
+public sealed record UploadCheck(int Parts, int Fights, string? Error, bool NoLogs);
+
 /// <summary>
 /// The app's work, without any window: upload the new parts of your combat logs, send the addon's counts, and write
 /// Focus.lua and Synced.lua into the addon's folder. The tray app runs it every few seconds.
@@ -38,9 +41,39 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
 
     public string Levels => SavedVariables.LevelsText(levelsByFile.Values);
 
+    /// <summary>What the last round did with the logs; null when it didn't get to them (not linked, no folder, an error).</summary>
+    public UploadCheck? LastCheck { get; private set; }
+
+    /// <summary>
+    /// The answer to "Upload now" (0.1.7, your idea 2026-12-10: after a click nothing showed whether it had even looked):
+    /// fights sent, nothing new since the last upload, or why it couldn't.
+    /// </summary>
+    public static string Describe(UploadCheck? check, DateTimeOffset? lastUpload, DateTimeOffset now)
+    {
+        if (check is null) return "Couldn't check your log just now. The Companion app tries again by itself.";
+        if (check.Error == UnlinkedMark) return "This PC isn't linked to your account any more: link it again to keep uploading.";
+        if (check.Error is { } reach && reach.StartsWith("Couldn't reach", StringComparison.Ordinal) && check.Fights == 0)
+            return "Couldn't reach pvpbootcamp.com just now. The Companion app tries again by itself in a minute.";
+        if (check.Error is { } error)
+            return (check.Fights > 0 ? $"Sent {Fights(check.Fights)}, then stopped" : "Couldn't upload just now") + " (" + error.TrimEnd('.') +
+                "). The Companion app tries again by itself in a minute.";
+        if (check.NoLogs) return "No combat log yet: play a battleground, a duel or a world PvP fight with the addon on.";
+        if (check.Fights > 0) return $"Sent {Fights(check.Fights)} just now.";
+        if (check.Parts > 0) return "Sent the new part of your log just now: no fights in it.";
+        if (lastUpload is not { } last) return "Checked just now: no fights in your log yet.";
+        var local = last.ToLocalTime();
+        var when = local.Date == now.ToLocalTime().Date ? local.ToString("HH:mm") : local.ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return $"Checked just now: no new fights since {when}.";
+    }
+
+    private const string UnlinkedMark = "unlinked";
+
+    private static string Fights(int n) => n == 1 ? "1 fight" : $"{n} fights";
+
     /// <summary>One round: the addon's saved file, then the logs. Returns true when the addon files were written.</summary>
     public async Task<bool> RunOnceAsync(CancellationToken ct, bool force = false)
     {
+        LastCheck = null;
         var key = settings.Key;
         if (key is null || string.IsNullOrEmpty(settings.WowFolder)) return false;
         var wrote = false;
@@ -133,11 +166,13 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
     private async Task<bool> UploadLogsAsync(string key, bool force, CancellationToken ct)
     {
         var logs = WowFolder.Logs(settings.WowFolder!);
-        if (!Directory.Exists(logs)) { Status = "Waiting for your first combat log"; return false; }
+        if (!Directory.Exists(logs)) { Status = "Waiting for your first combat log"; LastCheck = new UploadCheck(0, 0, null, true); return false; }
         var now = time.GetUtcNow();
         var wrote = false;
+        int sentParts = 0, sentFights = 0, files = 0;
         foreach (var file in new DirectoryInfo(logs).EnumerateFiles("WoWCombatLog*.txt").OrderBy(f => f.LastWriteTimeUtc))
         {
+            files++;
             if (!settings.Offsets.TryGetValue(file.Name, out var offset))
             {
                 // First look at this file: an old one is skipped, a recent one is uploaded from its start.
@@ -159,6 +194,8 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
                 if (answer.Status is AnswerStatus.Unlinked or AnswerStatus.Busy or AnswerStatus.Failed)
                 {
                     Handle(answer);
+                    LastCheck = new UploadCheck(sentParts, sentFights, answer.Status == AnswerStatus.Unlinked
+                        ? UnlinkedMark : answer.Error ?? "something went wrong", false);
                     return wrote; // try again later from the same place
                 }
                 if (answer.Status != AnswerStatus.Ok) AppLog.Write($"{file.Name}: a part was refused ({answer.Error}), skipped");
@@ -166,12 +203,15 @@ public sealed class Worker(Settings settings, ApiClient api, TimeProvider? clock
                 if (answer.Status == AnswerStatus.Ok)
                 {
                     settings.LastUpload = now;
+                    sentParts++;
+                    sentFights += answer.Fights ?? 0;
                     AppLog.Write($"{file.Name}: uploaded up to {part.End:N0} bytes, {answer.Fights} fights");
                 }
                 settings.Save();
                 wrote |= Handle(answer);
             }
         }
+        LastCheck = new UploadCheck(sentParts, sentFights, null, files == 0);
         return wrote;
     }
 
